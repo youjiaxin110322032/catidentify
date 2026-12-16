@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>貓咪結紮辨識儀表板</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --ink: #1d2330; --muted: #6b7280; --line: #e5e7eb;
+    --tipped: #e62828; --intact: #28c850; --unknown: #9ca3af; --accent: #2f6fed;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #12151b; --panel: #1b2029; --ink: #e8eaee; --muted: #9aa3b2; --line: #2b3240; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
+         background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--line);
+           background: var(--panel); }
+  header h1 { font-size: 20px; margin: 0; }
+  .pill { font-size: 12px; padding: 2px 10px; border-radius: 99px; background: var(--line); color: var(--muted); }
+  .pill.ok { background: color-mix(in srgb, var(--intact) 18%, transparent); color: var(--intact); }
+  .pill.err { background: color-mix(in srgb, var(--tipped) 18%, transparent); color: var(--tipped); }
+  main { padding: 20px 24px; display: grid; gap: 16px; max-width: 1400px; margin: 0 auto; }
+  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+  .kpi .v { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .kpi .l { color: var(--muted); font-size: 13px; }
+  .kpi .v.tipped { color: var(--tipped); } .kpi .v.intact { color: var(--intact); } .kpi .v.unknown { color: var(--unknown); }
+  .grid { display: grid; grid-template-columns: 340px 1fr; gap: 16px; align-items: start; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 28px 12px; text-align: center; cursor: pointer;
+          color: var(--muted); transition: .15s; }
+  .drop.over, .drop:hover { border-color: var(--accent); color: var(--accent); }
+  .drop b { display: block; color: var(--ink); font-size: 16px; margin-bottom: 4px; }
+  label.f { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  input[type=text] { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px;
+                     background: var(--bg); color: var(--ink); font: inherit; }
+  input[type=range] { width: 100%; }
+  .row { display: flex; justify-content: space-between; font-size: 13px; }
+  .row span:last-child { font-variant-numeric: tabular-nums; }
+  button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel);
+           color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .stage { position: relative; background: #000; border-radius: 8px; overflow: hidden; min-height: 320px;
+           display: flex; align-items: center; justify-content: center; }
+  .stage img, .stage video { max-width: 100%; max-height: 62vh; display: block; }
+  .stage canvas { position: absolute; pointer-events: none; }
+  .stage .empty { color: #8a8f99; padding: 40px; text-align: center; }
+  .verdict { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; flex-wrap: wrap; }
+  .badge { font-size: 22px; font-weight: 700; padding: 6px 18px; border-radius: 8px; color: #fff; background: var(--unknown); }
+  .badge.tipped { background: var(--tipped); } .badge.intact { background: var(--intact); }
+  .meta { color: var(--muted); font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 600; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; width: 90px; position: relative; display: inline-block;
+         vertical-align: middle; margin-right: 6px; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
+  .bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+  .hist img { width: 64px; height: 48px; object-fit: cover; border-radius: 4px; cursor: pointer; display: block; }
+  .hist tr:hover td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .toolbar h2 { margin: 0; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🐱 貓咪結紮（TNR 剪耳）辨識儀表板</h1>
+  <span id="health" class="pill">連線中…</span>
+</header>
+
+<main>
+  <section class="kpis">
+    <div class="kpi"><div class="v" id="k-total">0</div><div class="l">已辨識照片</div></div>
+    <div class="kpi"><div class="v tipped" id="k-tipped">0</div><div class="l">已結紮（剪耳）</div></div>
+    <div class="kpi"><div class="v intact" id="k-intact">0</div><div class="l">未結紮</div></div>
+    <div class="kpi"><div class="v unknown" id="k-unknown">0</div><div class="l">無法確認 / 未偵測</div></div>
+    <div class="kpi"><div class="v" id="k-ms">–</div><div class="l">平均推論時間 (ms)</div></div>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <h2>輸入貓咪照片</h2>
+      <div class="drop" id="drop">
+        <b>拖放照片到這裡</b>或點擊選擇檔案（可多選），也可直接 Ctrl+V 貼上
+      </div>
+      <input type="file" id="file" accept="image/*" multiple hidden>
+
+      <label class="f" for="name">貓咪名稱 / 編號（選填）</label>
+      <input type="text" id="name" placeholder="例：橘子、A-012">
+      <label class="f" for="place">發現地點（選填）</label>
+      <input type="text" id="place" placeholder="例：公園東側">
+      <label class="f" for="note">備註（選填）</label>
+      <input type="text" id="note" placeholder="例：右耳疑似剪耳">
+
+      <label class="f">鏡頭即時辨識</label>
+      <div class="btns" style="margin-top:0">
+        <button id="camBtn" class="primary">開啟鏡頭</button>
+        <button id="snapBtn" disabled>拍照記錄</button>
+      </div>
+
+      <label class="f">偵測設定</label>
+      <div class="row"><span>耳朵偵測門檻</span><span id="confV">0.35</span></div>
+      <input type="range" id="conf" min="0.1" max="0.9" step="0.05" value="0.35">
+      <div class="row"><span>剪耳（缺角）判定門檻</span><span id="tipV">0.50</span></div>
+      <input type="range" id="tip" min="0.1" max="0.9" step="0.05" value="0.50">
+      <div class="hint">只要任一隻耳朵判斷到缺角就報「已結紮」。門檻越低越容易判為缺角；誤判太多時再調高。
+        調整後會自動重新辨識目前照片。</div>
+    </div>
+
+    <div class="card">
+      <div class="verdict">
+        <span class="badge" id="badge">等待照片</span>
+        <span class="meta" id="meta">上傳照片或開啟鏡頭開始辨識</span>
+      </div>
+      <div class="stage" id="stage"><div class="empty">尚無影像</div></div>
+      <table style="margin-top:12px">
+        <thead><tr><th>貓</th><th>耳朵</th><th>偵測信心</th><th>剪耳機率</th><th>判定</th></tr></thead>
+        <tbody id="ears"><tr><td colspan="5" class="meta">—</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="toolbar">
+      <h2>辨識紀錄</h2>
+      <div class="btns" style="margin:0">
+        <button id="csvBtn">匯出 CSV</button>
+        <button id="clearBtn">清除紀錄</button>
+      </div>
+    </div>
+    <table class="hist">
+      <thead><tr><th>照片</th><th>時間</th><th>名稱</th><th>地點</th><th>結果</th><th>貓數</th><th>最高剪耳機率</th><th>備註</th><th>來源</th></tr></thead>
+      <tbody id="hist"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const STATUS_CLASS = { "已結紮": "tipped", "未結紮": "intact" };
+const COLORS = { "已結紮": "#e62828", "未結紮": "#28c850" };
+const EAR_NAME = { left_ear: "左耳", right_ear: "右耳" };
+const KEY = "tnr_dashboard_history_v1";
+let history = JSON.parse(localStorage.getItem(KEY) || "[]");
+let current = null;          // { dataUrl, source, filename }
+let camStream = null, camLoop = false, lastCamResult = null;
+
+const settings = () => ({ ear_conf: +$("conf").value, tip_threshold: +$("tip").value });
+
+async function api(dataUrl, annotate = true) {
+  const r = await fetch("/api/detect", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ image: dataUrl, annotate, ...settings() }),
+  });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+
+fetch("/api/health").then(r => r.json()).then(h => {
+  $("health").textContent = `模型就緒 · ${h.device}`; $("health").className = "pill ok";
+}).catch(() => { $("health").textContent = "伺服器未連線"; $("health").className = "pill err"; });
+
+/* ---------- 顯示結果 ---------- */
+function showVerdict(res) {
+  const b = $("badge");
+  b.textContent = res.status;
+  b.className = "badge " + (STATUS_CLASS[res.status] || "");
+  $("meta").textContent = `${res.cats.length} 隻貓 · ${res.cats.reduce((n, c) => n + c.ears.length, 0)} 隻耳朵 · ${res.ms} ms`;
+  const tip = settings().tip_threshold;
+  const rows = res.cats.flatMap((c, i) => c.ears.map((e, j) => {
+    const col = e.tipped ? "var(--tipped)" : (e.too_small ? "var(--unknown)" : "var(--intact)");
+    return `<tr>
+      <td>${j === 0 ? `#${i + 1} <span class="meta">${c.status}</span>` : ""}</td>
+      <td>${EAR_NAME[e.name] || e.name}</td>
+      <td class="num">${(e.conf * 100).toFixed(0)}%</td>
+      <td class="num"><span class="bar"><i style="width:${e.tip_prob * 100}%;background:${col}"></i><u style="left:${tip * 100}%"></u></span>${(e.tip_prob * 100).toFixed(1)}%</td>
+      <td><span class="dot" style="background:${col}"></span>${e.tipped ? "缺角（剪耳）" : (e.too_small ? "太小無法判斷" : "完整")}</td></tr>`;
+  }));
+  $("ears").innerHTML = rows.join("") ||
+    `<tr><td colspan="5" class="meta">未偵測到貓耳：請讓貓臉正面、兩耳都入鏡，或調低耳朵偵測門檻</td></tr>`;
+}
+
+function showImage(src) {
+  $("stage").innerHTML = `<img src="${src}" alt="辨識結果">`;
+}
+
+/* ---------- 照片 ---------- */
+const readFile = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
+
+async function handleFiles(files) {
+  stopCam();
+  for (const f of [...files].filter(f => f.type.startsWith("image/"))) {
+    current = { dataUrl: await readFile(f), source: "照片", filename: f.name };
+    await runCurrent(true);
+  }
+}
+
+async function runCurrent(record) {
+  if (!current) return;
+  $("badge").textContent = "辨識中…"; $("badge").className = "badge";
+  try {
+    const res = await api(current.dataUrl);
+    showImage(res.annotated); showVerdict(res);
+    if (record) await addHistory(res, current);
+    else updateLast(res);
+  } catch (e) {
+    $("badge").textContent = "錯誤"; $("meta").textContent = e.message;
+  }
+}
+
+$("drop").onclick = () => $("file").click();
+$("file").onchange = e => { handleFiles(e.target.files); e.target.value = ""; };
+["dragenter", "dragover"].forEach(t => $("drop").addEventListener(t, e => { e.preventDefault(); $("drop").classList.add("over"); }));
+["dragleave", "drop"].forEach(t => $("drop").addEventListener(t, e => { e.preventDefault(); $("drop").classList.remove("over"); }));
+$("drop").addEventListener("drop", e => handleFiles(e.dataTransfer.files));
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", e => { e.preventDefault(); if (e.target.closest("#drop") === null) handleFiles(e.dataTransfer.files); });
+document.addEventListener("paste", e => {
+  const files = [...e.clipboardData.items].filter(i => i.type.startsWith("image/")).map(i => i.getAsFile());
+  if (files.length) handleFiles(files);
+});
+
+let debounce;
+for (const id of ["conf", "tip"]) $(id).oninput = () => {
+  $("confV").textContent = (+$("conf").value).toFixed(2);
+  $("tipV").textContent = (+$("tip").value).toFixed(2);
+  clearTimeout(debounce);
+  if (!camStream) debounce = setTimeout(() => runCurrent(false), 250);
+};
+
+/* ---------- 鏡頭即時辨識 ---------- */
+async function startCam() {
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720, facingMode: "environment" } });
+  } catch (e) { alert("無法開啟鏡頭：" + e.message); return; }
+  $("stage").innerHTML = `<video id="vid" autoplay playsinline muted></video><canvas id="ov"></canvas>`;
+  $("vid").srcObject = camStream;
+  $("camBtn").textContent = "關閉鏡頭"; $("snapBtn").disabled = false;
+  camLoop = true;
+  $("vid").onloadeddata = () => camTick();
+}
+
+function stopCam() {
+  camLoop = false;
+  if (camStream) camStream.getTracks().forEach(t => t.stop());
+  camStream = null; lastCamResult = null;
+  $("camBtn").textContent = "開啟鏡頭"; $("snapBtn").disabled = true;
+}
+
+function grabFrame() {
+  const v = $("vid"), c = document.createElement("canvas");
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext("2d").drawImage(v, 0, 0);
+  return c.toDataURL("image/jpeg", 0.8);
+}
+
+async function camTick() {
+  if (!camLoop) return;
+  try {
+    const res = await api(grabFrame(), false);
+    if (!camLoop) return;
+    lastCamResult = res; drawOverlay(res); showVerdict(res);
+  } catch (e) { $("meta").textContent = e.message; }
+  requestAnimationFrame(camTick);
+}
+
+function drawOverlay(res) {
+  const v = $("vid"), c = $("ov");
+  if (!v || !c) return;
+  c.width = v.clientWidth; c.height = v.clientHeight;
+  c.style.left = v.offsetLeft + "px"; c.style.top = v.offsetTop + "px";
+  const s = v.clientWidth / res.width, g = c.getContext("2d");
+  g.font = "bold 16px 'Microsoft JhengHei', sans-serif"; g.lineWidth = 3;
+  for (const cat of res.cats) {
+    for (const e of cat.ears) {
+      g.strokeStyle = e.tipped ? COLORS["已結紮"] : (e.too_small ? "#9ca3af" : COLORS["未結紮"]);
+      const [x1, y1, x2, y2] = e.box.map(n => n * s);
+      g.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    }
+    const [x, y] = cat.box.map(n => n * s), label = cat.status;
+    g.fillStyle = COLORS[label] || "#9ca3af";
+    const w = g.measureText(label).width + 12;
+    g.fillRect(x, Math.max(0, y - 26), w, 24);
+    g.fillStyle = "#fff"; g.fillText(label, x + 6, Math.max(17, y - 8));
+  }
+}
+
+$("camBtn").onclick = () => camStream ? stopCam() : startCam();
+$("snapBtn").onclick = async () => {
+  const dataUrl = grabFrame();
+  current = { dataUrl, source: "鏡頭", filename: "webcam.jpg" };
+  stopCam();
+  await runCurrent(true);
+};
+
+/* ---------- 紀錄 ---------- */
+function thumb(dataUrl) {
+  return new Promise(ok => {
+    const im = new Image();
+    im.onload = () => {
+      const c = document.createElement("canvas"), s = 160 / Math.max(im.width, im.height);
+      c.width = im.width * s; c.height = im.height * s;
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+      ok(c.toDataURL("image/jpeg", 0.7));
+    };
+    im.src = dataUrl;
+  });
+}
+
+const maxTip = res => Math.max(0, ...res.cats.flatMap(c => c.ears.map(e => e.tip_prob)));
+
+async function addHistory(res, src) {
+  history.unshift({
+    id: Date.now(), time: new Date().toLocaleString("zh-TW", { hour12: false }),
+    name: $("name").value.trim(), place: $("place").value.trim(), note: $("note").value.trim(),
+    status: res.status, cats: res.cats.length, maxTip: maxTip(res), ms: res.ms,
+    source: src.source, filename: src.filename, thumb: await thumb(res.annotated),
+  });
+  saveHistory();
+}
+
+function updateLast(res) {   // 調門檻重新辨識時，更新最新一筆
+  if (!history.length) return;
+  Object.assign(history[0], { status: res.status, cats: res.cats.length, maxTip: maxTip(res), ms: res.ms });
+  thumb(res.annotated).then(t => { history[0].thumb = t; saveHistory(); });
+}
+
+function saveHistory() {
+  history = history.slice(0, 200);
+  try { localStorage.setItem(KEY, JSON.stringify(history)); } catch { history = history.slice(0, 50); localStorage.setItem(KEY, JSON.stringify(history)); }
+  renderHistory();
+}
+
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function renderHistory() {
+  const n = s => history.filter(h => h.status === s).length;
+  $("k-total").textContent = history.length;
+  $("k-tipped").textContent = n("已結紮");
+  $("k-intact").textContent = n("未結紮");
+  $("k-unknown").textContent = history.length - n("已結紮") - n("未結紮");
+  $("k-ms").textContent = history.length ? Math.round(history.reduce((a, h) => a + h.ms, 0) / history.length) : "–";
+  $("hist").innerHTML = history.map(h => `<tr>
+    <td><img src="${h.thumb}" data-id="${h.id}" title="點擊放大"></td>
+    <td class="num">${esc(h.time)}</td><td>${esc(h.name) || "—"}</td><td>${esc(h.place) || "—"}</td>
+    <td><span class="dot" style="background:${COLORS[h.status] || "#9ca3af"}"></span>${esc(h.status)}</td>
+    <td class="num">${h.cats}</td><td class="num">${(h.maxTip * 100).toFixed(1)}%</td>
+    <td>${esc(h.note) || "—"}</td><td>${esc(h.source)}</td></tr>`).join("") ||
+    `<tr><td colspan="9" class="meta">尚無紀錄</td></tr>`;
+}
+
+$("hist").onclick = e => {
+  const id = e.target.dataset?.id; if (!id) return;
+  const h = history.find(x => x.id == id); stopCam(); showImage(h.thumb);
+  $("badge").textContent = h.status; $("badge").className = "badge " + (STATUS_CLASS[h.status] || "");
+  $("meta").textContent = `紀錄：${h.time} ${h.name || ""}（縮圖）`;
+};
+
+$("clearBtn").onclick = () => { if (confirm("確定清除所有辨識紀錄？")) { history = []; saveHistory(); } };
+$("csvBtn").onclick = () => {
+  const cols = ["time", "name", "place", "status", "cats", "maxTip", "note", "source", "filename", "ms"];
+  const head = ["時間", "名稱", "地點", "結果", "貓數", "最高剪耳機率", "備註", "來源", "檔名", "推論ms"];
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = "﻿" + [head.map(q).join(","), ...history.map(h => cols.map(c => q(c === "maxTip" ? h[c].toFixed(3) : h[c])).join(","))].join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  a.download = `tnr_records_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+};
+
+renderHistory();
+</script>
+</body>
+</html>

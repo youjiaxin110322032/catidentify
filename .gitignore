@@ -1,0 +1,20 @@
+# 暫存 / 可重建
+.tmp/
+__pycache__/
+*.pyc
+.env
+credentials.json
+token.json
+
+# 資料集圖片
+ear/
+noear/
+nonear/
+
+# 預訓練權重（可由 Ultralytics / SAM2 重新下載）
+/*.pt
+
+# 訓練輸出：只保留 best.pt
+runs/**
+!runs/**/
+!runs/**/weights/best.pt
